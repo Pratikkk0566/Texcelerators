@@ -43,6 +43,11 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
 
   <link rel="stylesheet" href="Robowars.css" />
+  
+  <!-- Three.js for 3D Model Viewer -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image" />
@@ -124,22 +129,36 @@
 </head>
 <body>
 
-  <!-- ===== PAGE LOADING SCREEN ===== -->
-<div id="rw-loader" class="rw-loader">
-  <canvas id="rw-loader-canvas" class="rw-loader-canvas"></canvas>
-  <div class="rw-loader-content">
-    <div class="rw-loader-badge">Texcelrators PRESENTS</div>
-    <div class="rw-loader-title-wrap">
-      <span class="rw-loader-title" id="rw-loader-title">RAUDRA</span>
-      <span class="rw-loader-hindi">रौद्र</span>
+  <!-- ===== SPLASH SCREEN — SYSTEM BOOT (replaces old loader) ===== -->
+<div id="rw-splash" class="rw-splash" aria-label="Loading Raudra">
+  <div class="rw-door rw-door-top"></div>
+  <div class="rw-door rw-door-bottom"></div>
+  <div class="rw-splash-ui">
+    <div class="rw-splash-grid"></div>
+    <div class="rw-splash-scan"></div>
+    <div class="rw-splash-frame">
+      <span class="rw-hud-c tl"></span><span class="rw-hud-c tr"></span>
+      <span class="rw-hud-c bl"></span><span class="rw-hud-c br"></span>
+      <div class="rw-splash-tag tl-tag">SYS // TXC-RW-01</div>
+      <div class="rw-splash-tag tr-tag">SVPCET · NAGPUR</div>
+      <div class="rw-splash-tag bl-tag">ARENA LINK <b>STABLE</b></div>
+      <div class="rw-splash-tag br-tag">V.2026</div>
     </div>
-    <div class="rw-loader-meaning">Sanskrit · Fierce · Wrathful</div>
-    <div class="rw-loader-bar-wrap">
-      <div class="rw-loader-bar" id="rw-loader-bar"></div>
+    <div class="rw-splash-core">
+      <div class="rw-splash-badge">Texcelrators // Combat Division</div>
+      <div class="rw-splash-title" id="rw-splash-title" data-text="RAUDRA">RAUDRA</div>
+      <div class="rw-splash-hindi">रौद्र</div>
+      <div class="rw-splash-log" id="rw-splash-log"></div>
+      <div class="rw-splash-progress"><div class="rw-splash-bar" id="rw-splash-bar"></div></div>
+      <div class="rw-splash-pct"><span id="rw-splash-pct">000</span>%</div>
     </div>
   </div>
+  <button id="rw-splash-skip" class="rw-splash-skip" type="button">Skip <i class="fas fa-forward"></i></button>
 </div>
-<!-- ===== END LOADING SCREEN ===== -->
+<!-- ===== END SPLASH SCREEN ===== -->
+
+<!-- Scroll progress bar -->
+<div id="rw-progress" class="rw-progress" aria-hidden="true"><span></span></div>
 
 <div id="rw-cursor-dot" class="rw-cursor-dot"></div>
 <div id="rw-cursor-ring" class="rw-cursor-ring"></div>
@@ -256,6 +275,9 @@
         <a href="#specs" class="sidebar-link">
           <i class="fas fa-cog" style="color:#B197FC;"></i><span>Specs</span>
         </a>
+        <a href="#model-3d" class="sidebar-link">
+          <i class="fas fa-cube" style="color:#B197FC;"></i><span>3D Model</span>
+        </a>
         <a href="#journey" class="sidebar-link">
           <i class="fas fa-flag-checkered" style="color:#B197FC;"></i><span>Journey</span>
         </a>
@@ -280,6 +302,23 @@
       <div class="rw-hero-bg-overlay"></div>
       <img src="Assets/images/RoboWars/Hero/grp.jpg" alt="Raudra Combat Robot" class="rw-hero-img" />
       <canvas id="raudraFireCanvas"></canvas>
+      <div class="rw-hero-grid" aria-hidden="true"></div>
+      <div class="rw-hero-scanlines" aria-hidden="true"></div>
+
+      <!-- HUD readouts (desktop) -->
+      <div class="rw-hud-readout rw-hud-left" aria-hidden="true">
+        <div class="rw-hud-row"><span>UNIT</span><b>RAUDRA-01</b></div>
+        <div class="rw-hud-row"><span>CLASS</span><b>15 KG</b></div>
+        <div class="rw-hud-row"><span>WEAPON</span><b>11000 RPM</b></div>
+        <div class="rw-hud-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+      <div class="rw-hud-readout rw-hud-right" aria-hidden="true">
+        <div class="rw-hud-row"><span>STATUS</span><b class="rw-hud-armed"><em></em>ARMED</b></div>
+        <div class="rw-hud-row"><span>WINS</span><b>01</b></div>
+        <div class="rw-hud-row"><span>LINK</span><b>2.4 GHZ</b></div>
+        <div class="rw-hud-row"><span>CHASSIS</span><b>6061-AL</b></div>
+      </div>
+
       <div class="rw-hero-content">
         <div class="rw-hero-badge">
           <i class="fas fa-robot"></i>
@@ -287,7 +326,7 @@
         </div>
         <h1 class="rw-hero-title">
           <span class="rw-title-line">MEET</span>
-          <span class="rw-title-main">Raudra</span>
+          <span class="rw-title-main" data-text="Raudra">Raudra</span>
           <span class="rw-title-hindi">रौद्र</span>
           <span class="rw-title-meaning">aggressive · fierce · wrathful</span>
         </h1>
@@ -322,8 +361,25 @@
             <i class="fab fa-youtube"></i> Watch Battles
           </a>
         </div>
+        <div class="rw-hud-brackets" aria-hidden="true"><span class="tl"></span><span class="tr"></span><span class="bl"></span><span class="br"></span></div>
       </div>
+
+      <!-- Reticle scroll cue -->
+      <a href="#about-raudra" class="rw-reticle" aria-label="Scroll down">
+        <span class="rw-reticle-ring"></span>
+        <span class="rw-reticle-cross"></span>
+        <span class="rw-reticle-dot"></span>
+        <span class="rw-reticle-text">SCROLL</span>
+      </a>
     </section>
+
+    <!-- Scrolling text strip -->
+    <div class="rw-marquee" aria-hidden="true">
+      <div class="rw-marquee-track">
+        <span>TEXCELRATORS</span><i></i><span>RAUDRA</span><i></i><span>ROBOWARS</span><i></i><span>15KG CLASS</span><i></i><span>11000 RPM</span><i></i>
+        <span>TEXCELRATORS</span><i></i><span>RAUDRA</span><i></i><span>ROBOWARS</span><i></i><span>15KG CLASS</span><i></i><span>11000 RPM</span><i></i>
+      </div>
+    </div>
 
     <!-- ===== ABOUT RAUDRA ===== -->
     <section id="about-raudra" class="rw-section rw-about">
@@ -476,6 +532,104 @@
         </div>
       </div>
     </section>
+
+    <!-- ===== 3D MODEL VIEWER SECTION ===== -->
+    <section id="model-3d" class="rw-section rw-3d-section">
+      <div class="container">
+        <div class="rw-section-header animate-on-scroll">
+          <div class="rw-section-label"><i class="fas fa-cube"></i> INTERACTIVE MODEL</div>
+          <h2 class="rw-section-title">Explore Raudra in <span class="gradient-fire">3D</span></h2>
+          <p class="rw-section-desc">Rotate, zoom, and examine every angle of our combat machine.</p>
+        </div>
+
+        <div class="rw-3d-viewer-wrap animate-on-scroll">
+          <!-- 3D Canvas Container -->
+          <div id="rw-3d-canvas-container" class="rw-3d-canvas">
+            <canvas id="rw-3d-canvas"></canvas>
+            
+            <!-- Loading Indicator -->
+            <div id="rw-3d-loading" class="rw-3d-loading">
+              <div class="rw-3d-spinner"></div>
+              <p>Loading 3D Model...</p>
+            </div>
+
+            <!-- Controls Info Overlay -->
+            <div class="rw-3d-controls-info">
+              <div class="rw-3d-control-item">
+                <i class="fas fa-mouse"></i>
+                <span>Drag to Rotate</span>
+              </div>
+              <div class="rw-3d-control-item">
+                <i class="fas fa-scroll"></i>
+                <span>Scroll to Zoom</span>
+              </div>
+              <div class="rw-3d-control-item">
+                <i class="fas fa-hand-pointer"></i>
+                <span>Right-Click to Pan</span>
+              </div>
+            </div>
+
+            <!-- Fallback Message (if 3D model not available) -->
+            <div id="rw-3d-fallback" class="rw-3d-fallback" style="display: none;">
+              <i class="fas fa-exclamation-triangle"></i>
+              <p>3D model currently unavailable</p>
+              <small>Upload a .glb or .gltf file to enable the viewer</small>
+            </div>
+          </div>
+
+          <!-- View Presets -->
+          <div class="rw-3d-presets">
+            <button class="rw-3d-preset-btn active" data-view="default">
+              <i class="fas fa-eye"></i>
+              <span>Default View</span>
+            </button>
+            <button class="rw-3d-preset-btn" data-view="top">
+              <i class="fas fa-arrow-up"></i>
+              <span>Top View</span>
+            </button>
+            <button class="rw-3d-preset-btn" data-view="front">
+              <i class="fas fa-arrow-right"></i>
+              <span>Front View</span>
+            </button>
+            <button class="rw-3d-preset-btn" data-view="side">
+              <i class="fas fa-arrows-left-right"></i>
+              <span>Side View</span>
+            </button>
+          </div>
+
+          <!-- Model Info Card -->
+          <div class="rw-3d-info-card">
+            <h3><i class="fas fa-info-circle"></i> Model Information</h3>
+            <div class="rw-3d-info-grid">
+              <div class="rw-3d-info-item">
+                <span class="rw-3d-info-label">Chassis</span>
+                <span class="rw-3d-info-value">6061 Aluminum</span>
+              </div>
+              <div class="rw-3d-info-item">
+                <span class="rw-3d-info-label">Weight</span>
+                <span class="rw-3d-info-value">15 kg</span>
+              </div>
+              <div class="rw-3d-info-item">
+                <span class="rw-3d-info-label">Weapon</span>
+                <span class="rw-3d-info-value">Hybrid Drum</span>
+              </div>
+              <div class="rw-3d-info-item">
+                <span class="rw-3d-info-label">Dimensions</span>
+                <span class="rw-3d-info-value">42×30 cm</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Scrolling text strip (reverse) -->
+    <div class="rw-marquee rw-marquee-rev" aria-hidden="true">
+      <div class="rw-marquee-track">
+        <span>BUILT NOT BOUGHT</span><i></i><span>SVPCET NAGPUR</span><i></i><span>ARMAGEDDON 2026</span><i></i><span>AEON 2026</span><i></i>
+        <span>BUILT NOT BOUGHT</span><i></i><span>SVPCET NAGPUR</span><i></i><span>ARMAGEDDON 2026</span><i></i><span>AEON 2026</span><i></i>
+      </div>
+    </div>
 
 <!-- ===== COMPETITION JOURNEY (Year-Based Accordion) — COMMENTED OUT =====
 <section id="journey-old-accordion" class="rw-section rw-journey">
@@ -864,6 +1018,13 @@ Our second outing was even more explosive. We fought aggressively through the br
       </div>
     </section>
 
+    <!-- Scrolling text strip -->
+    <div class="rw-marquee" aria-hidden="true">
+      <div class="rw-marquee-track">
+        <span>TEXCELRATORS</span><i></i><span>RAUDRA</span><i></i><span>ROBOWARS</span><i></i><span>JOIN THE ARENA</span><i></i>
+        <span>TEXCELRATORS</span><i></i><span>RAUDRA</span><i></i><span>ROBOWARS</span><i></i><span>JOIN THE ARENA</span><i></i>
+      </div>
+    </div>
 
     <!-- ===== FAQ SECTION (SEO – matches FAQ schema) ===== -->
     <section id="faq" class="rw-section rw-faq-section" style="background:var(--background);padding:60px 0;">

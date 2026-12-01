@@ -11,14 +11,16 @@
    7. Gallery Filter        — category filter + reveal animation
    8. Year Accordion        — collapsible journey timeline
    9. Lightbox              — full-screen gallery viewer
+  12. Splash Screen         — system-boot intro + blast doors
+  16. Futuristic FX         — HUD, parallax, laser titles, meters, timeline rail
    =============================== */
 
 /* ── 1. BOOT — run everything after the DOM is ready ── */
 document.addEventListener('DOMContentLoaded', function () {
-  initializeLoader();
+  initializeSplash();
   initializeNavigation();
   initializeFireCanvas();
-  initializeCounters();
+  onBoot(initializeCounters);
   initializeScrollAnimations();
   initializeSpotlight();
   initializeGallery();
@@ -28,7 +30,18 @@ document.addEventListener('DOMContentLoaded', function () {
   initializeBackToTop();
   initializeTypewriter();
   initializeShowcase();
+  initializeFX();
 });
+
+/* Motion preferences shared by all modules */
+var RW_REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+var RW_TOUCH   = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+
+/* Run fn once the splash has opened (or immediately if already booted) */
+function onBoot(fn) {
+  if (document.body.classList.contains('rw-booted')) { fn(); return; }
+  document.addEventListener('rw:booted', fn, { once: true });
+}
 
 /* ===============================
    2. NAVIGATION SYSTEM
@@ -313,12 +326,19 @@ function animateCounter(el) {
 function initializeScrollAnimations() {
   const elements = document.querySelectorAll('.animate-on-scroll');
 
-  /* Pre-hide all card children so they can animate in */
-  const staggerSel = '.rw-spec-card,.rw-timeline-item,.rw-gallery-item,.rw-bts-card,.rw-video-card,.rw-highlight';
+  /* Pre-hide all card children so they can animate in (gallery items use the mask reveal in FX) */
+  const staggerSel = '.rw-spec-card,.rw-timeline-item,.rw-bts-card,.rw-video-card,.rw-highlight';
+  if (RW_REDUCED) {
+    elements.forEach(function (el) { el.classList.add('visible'); });
+    return;
+  }
   document.querySelectorAll(staggerSel).forEach(function (el) {
+    var isSpec = el.classList.contains('rw-spec-card');
     el.style.opacity    = '0';
-    el.style.transform  = 'translateY(28px)';
-    el.style.transition = 'opacity 0.55s ease, transform 0.55s ease';
+    el.style.transform  = isSpec
+      ? 'perspective(900px) translateY(60px) rotateX(-28deg) scale(0.9)'
+      : 'translateY(28px)';
+    el.style.transition = 'opacity 0.55s ease, transform 0.65s cubic-bezier(0.2, 0.9, 0.25, 1.15)';
   });
 
   const observer = new IntersectionObserver(function (entries) {
@@ -331,8 +351,13 @@ function initializeScrollAnimations() {
         children.forEach(function (child, i) {
           setTimeout(function () {
             child.style.opacity   = '1';
-            child.style.transform = 'translateY(0)';
-          }, i * 75);
+            child.style.transform = ''; /* clear so CSS hover transforms keep working */
+            child.dispatchEvent(new CustomEvent('rw:revealed'));
+            setTimeout(function () {
+              child.style.transition = '';
+              child.style.opacity    = '';
+            }, 700);
+          }, i * 85);
         });
       }
 
@@ -694,98 +719,130 @@ function initializeBackToTop() {
 }
 
 /* ===============================
-   12. PAGE LOADING SCREEN
-   Plays a ~2s cinematic intro on first load.
-   Locks body scroll during the intro, then fades out
-   and unlocks scroll when done.
+   12. SPLASH SCREEN — SYSTEM BOOT
+   HUD frame + scan line + boot log + % counter, RAUDRA scrambles in,
+   then the screen splits open like blast doors.
+   Full intro on first visit per session, a short one after that.
    =============================== */
-function initializeLoader() {
-  var loader = document.getElementById('rw-loader');
-  if (!loader) return;
+function initializeSplash() {
+  var splash = document.getElementById('rw-splash');
+  var body   = document.body;
 
-  /* Lock scroll while intro plays */
-  document.body.style.overflow = 'hidden';
-
-  /* Canvas fire burst — blue sparks explode from centre at the slam moment */
-  var canvas = document.getElementById('rw-loader-canvas');
-  var ctx    = canvas ? canvas.getContext('2d') : null;
-  var particles = [];
-
-  if (canvas && ctx) {
-    canvas.width  = window.innerWidth;
-    canvas.height = window.innerHeight;
-    window.addEventListener('resize', function () {
-      canvas.width  = window.innerWidth;
-      canvas.height = window.innerHeight;
-    });
-
-    /* Spawn a burst of 120 sparks from the centre */
-    function spawnBurst() {
-      var cx = canvas.width  / 2;
-      var cy = canvas.height / 2;
-      for (var i = 0; i < 120; i++) {
-        var angle = Math.random() * Math.PI * 2;
-        var speed = Math.random() * 9 + 2;
-        var roll  = Math.random();
-        var r, g, b;
-        if (roll < 0.45) { r = 20;  g = 120; b = 255; }
-        else if (roll < 0.75) { r = 0; g = 191; b = 255; }
-        else if (roll < 0.92) { r = 126; g = 200; b = 255; }
-        else { r = 220; g = 240; b = 255; }
-
-        particles.push({
-          x: cx, y: cy,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed,
-          size: Math.random() * 3 + 1,
-          life: 1,
-          decay: Math.random() * 0.018 + 0.012,
-          r: r, g: g, b: b
-        });
-      }
-    }
-
-    /* Trigger burst at the same time the title slams in */
-    setTimeout(spawnBurst, 450);
-
-    /* Particle loop */
-    function particleLoop() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      for (var i = particles.length - 1; i >= 0; i--) {
-        var p = particles[i];
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vx *= 0.96;
-        p.vy *= 0.96;
-        p.vy += 0.08; /* slight gravity */
-        p.life -= p.decay;
-        p.size = Math.max(0, p.size - 0.03);
-        if (p.life <= 0 || p.size <= 0) { particles.splice(i, 1); continue; }
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, p.life);
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgb(' + p.r + ',' + p.g + ',' + p.b + ')';
-        ctx.shadowBlur  = 10 + p.size * 4;
-        ctx.shadowColor = 'rgba(' + p.r + ',' + p.g + ',' + p.b + ',0.8)';
-        ctx.fill();
-        ctx.restore();
-      }
-      if (particles.length > 0) requestAnimationFrame(particleLoop);
-    }
-    particleLoop();
+  function boot() {
+    if (body.classList.contains('rw-booted')) return;
+    body.classList.add('rw-booted');
+    document.dispatchEvent(new CustomEvent('rw:booted'));
   }
 
-  /* After 2.3s — fade out loader and unlock scroll */
-  setTimeout(function () {
-    loader.classList.add('fade-out');
-    document.body.style.overflow = '';
+  if (!splash) { boot(); return; }
 
-    /* Remove from DOM entirely after fade completes */
+  /* Reduced motion — skip the intro entirely */
+  if (RW_REDUCED) {
+    splash.parentNode.removeChild(splash);
+    boot();
+    return;
+  }
+
+  var seen = false;
+  try { seen = sessionStorage.getItem('rw-splash-seen') === '1'; } catch (e) {}
+  try { sessionStorage.setItem('rw-splash-seen', '1'); } catch (e) {}
+
+  /* Config — edit timings / boot text here */
+  var DURATION = seen ? 1200 : 4200; /* ms until the doors open */
+  var LOG_LINES = seen
+    ? ['RAUDRA ONLINE']
+    : ['INITIALISING RAUDRA…', 'CHASSIS 6061-AL ........ OK', 'DRIVE 24V · 950 RPM .... OK',
+       'WEAPON SYSTEMS ONLINE', '15KG CLASS · ARMED'];
+
+  var logEl   = document.getElementById('rw-splash-log');
+  var barEl   = document.getElementById('rw-splash-bar');
+  var pctEl   = document.getElementById('rw-splash-pct');
+  var titleEl = document.getElementById('rw-splash-title');
+  var skipBtn = document.getElementById('rw-splash-skip');
+
+  body.classList.add('rw-splash-lock');
+  if (seen) splash.classList.add('rw-splash-short');
+
+  var opened = false;
+  var start  = performance.now();
+  var logIdx = 0;
+
+  /* Title scramble */
+  if (titleEl) rwScramble(titleEl, seen ? 400 : 1300, seen ? 0 : 300);
+
+  /* Boot log + percentage */
+  function tick(now) {
+    if (opened) return;
+    var p = Math.min(1, (now - start) / DURATION);
+    var eased = 1 - Math.pow(1 - p, 2);
+    if (barEl) barEl.style.transform = 'scaleX(' + eased + ')';
+    if (pctEl) pctEl.textContent = String(Math.round(eased * 100)).padStart(3, '0');
+
+    var due = Math.floor(p * LOG_LINES.length * 1.05);
+    while (logEl && logIdx < Math.min(due, LOG_LINES.length)) {
+      var line = document.createElement('div');
+      line.className = 'rw-log-line';
+      line.textContent = '> ' + LOG_LINES[logIdx];
+      logEl.appendChild(line);
+      if (logEl.children.length > 3) logEl.removeChild(logEl.firstChild);
+      logIdx++;
+    }
+    if (p >= 1) { open(); return; }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+  function open() {
+    if (opened) return;
+    opened = true;
+    if (barEl) barEl.style.transform = 'scaleX(1)';
+    if (pctEl) pctEl.textContent = '100';
+    if (titleEl) titleEl.classList.add('rw-glitching');
+    splash.classList.add('rw-splash-open');
+    body.classList.remove('rw-splash-lock');
+    setTimeout(boot, 250);
     setTimeout(function () {
-      if (loader.parentNode) loader.parentNode.removeChild(loader);
-    }, 750);
-  }, 2300);
+      if (splash.parentNode) splash.parentNode.removeChild(splash);
+    }, 1300);
+  }
+
+  if (skipBtn) skipBtn.addEventListener('click', open);
+  document.addEventListener('keydown', function onKey(e) {
+    if (e.key === 'Escape' || e.key === 'Enter') { open(); document.removeEventListener('keydown', onKey); }
+  });
+}
+
+/* Unscramble an element's text nodes into place (keeps inner markup) */
+function rwScramble(el, duration, delay) {
+  var CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&@$/<>';
+  var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+  var nodes = [];
+  while (walker.nextNode()) {
+    if (walker.currentNode.nodeValue.trim()) nodes.push({ n: walker.currentNode, t: walker.currentNode.nodeValue });
+  }
+  var total = nodes.reduce(function (a, o) { return a + o.t.length; }, 0);
+  if (!total) return;
+
+  setTimeout(function () {
+    var t0 = performance.now();
+    function frame(now) {
+      var p = Math.min(1, (now - t0) / duration);
+      var revealed = Math.floor(p * total);
+      var count = 0;
+      nodes.forEach(function (o) {
+        var out = '';
+        for (var i = 0; i < o.t.length; i++) {
+          var ch = o.t[i];
+          out += (count < revealed || ch === ' ' || ch === '\n') ? ch : CHARS[Math.floor(Math.random() * CHARS.length)];
+          count++;
+        }
+        o.n.nodeValue = out;
+      });
+      if (p < 1) requestAnimationFrame(frame);
+      else nodes.forEach(function (o) { o.n.nodeValue = o.t; });
+    }
+    requestAnimationFrame(frame);
+  }, delay || 0);
 }
 
 /* ===============================
@@ -803,11 +860,11 @@ function initializeTypewriter() {
   var index   = 0;
 
   /* Config */
-  var CHAR_SPEED  = 32;   /* ms per character — lower = faster typing */
-  var START_DELAY = 2500; /* ms — starts just after the loader fades out (loader exits at 2300ms) */
+  var CHAR_SPEED  = 50;   /* ms per character — lower = faster typing */
+  var START_DELAY = 1200;  /* ms after the splash doors open */
 
-  /* Start typing after loader is gone */
-  setTimeout(function () {
+  /* Start typing once the splash has opened */
+  onBoot(function () { setTimeout(function () {
     var timer = setInterval(function () {
 
       /* Type next character */
@@ -821,7 +878,7 @@ function initializeTypewriter() {
       }
 
     }, CHAR_SPEED);
-  }, START_DELAY);
+  }, START_DELAY); });
 }
 
 /* ===============================
@@ -849,7 +906,7 @@ function initializeShowcase() {
     'Podium Finish 🏆'
   ];
 
-  var DURATION = 3000;  /* ms between slides — change this to adjust speed */
+  var DURATION = 4000;  /* ms between slides — change this to adjust speed */
   var current  = 0;
   var timer    = null;
   var paused   = false;
@@ -913,3 +970,631 @@ function initializeShowcase() {
   wrap.classList.add('ticking');
   startTimer();
 }
+
+/* ===============================
+   16. FUTURISTIC FX LAYER
+   Hero HUD/parallax, progress bar, laser-wipe titles, spec meters,
+   self-drawing journey line, gallery mask reveal + tilt, magnetic buttons.
+   Heavy effects are skipped for reduced-motion and touch devices.
+   =============================== */
+function initializeFX() {
+  var hero     = document.getElementById('hero');
+  var heroImg  = document.querySelector('.rw-hero-img');
+  var heroText = document.querySelector('.rw-hero-content');
+  var progress = document.querySelector('#rw-progress span');
+  var LITE     = RW_TOUCH || window.innerWidth < 768;
+
+  if (RW_REDUCED) document.body.classList.add('rw-reduced');
+  if (LITE) document.body.classList.add('rw-lite');
+
+  splitHeroLetters();
+  setupSpecMeters();
+  var rail = setupJourneyRail();
+  setupTitleWipes();
+  setupSectionScan();
+  setupGalleryReveal();
+  if (!RW_REDUCED && !RW_TOUCH) { setupTilt(); setupMagnetic(); }
+  addCursorTargets();
+
+  /* Parallax targets: [element, speed] — positive = moves slower than scroll */
+  var parallax = [];
+  if (!RW_REDUCED && !LITE) {
+    [['.rw-about-visual', -0.06], ['.rw-about-text', 0.04], ['.rw-bts-quote', 0.08],
+     ['.rw-upcoming-placeholder', 0.05]].forEach(function (p) {
+      document.querySelectorAll(p[0]).forEach(function (el) { parallax.push([el, p[1]]); });
+    });
+  }
+
+  /* Mouse parallax on hero image */
+  var mx = 0, my = 0, cx = 0, cy = 0;
+  if (hero && !RW_REDUCED && !RW_TOUCH) {
+    hero.addEventListener('mousemove', function (e) {
+      var r = hero.getBoundingClientRect();
+      mx = ((e.clientX - r.left) / r.width - 0.5) * -28;
+      my = ((e.clientY - r.top) / r.height - 0.5) * -18;
+    });
+    hero.addEventListener('mouseleave', function () { mx = 0; my = 0; });
+  }
+
+  /* One rAF loop drives all scroll/mouse-linked effects */
+  function loop() {
+    var sy = window.scrollY;
+    var vh = window.innerHeight;
+    var docH = document.documentElement.scrollHeight - vh;
+
+    if (progress) progress.style.transform = 'scaleX(' + (docH > 0 ? sy / docH : 0) + ')';
+
+    if (!RW_REDUCED) {
+      cx += (mx - cx) * 0.08;
+      cy += (my - cy) * 0.08;
+      var heroH = hero ? hero.offsetHeight : vh;
+      if (sy < heroH * 1.2) {
+        if (heroImg) heroImg.style.translate = cx.toFixed(2) + 'px ' + (cy + sy * 0.35).toFixed(2) + 'px';
+        if (heroText && document.body.classList.contains('rw-booted')) {
+          heroText.style.translate = '0 ' + (sy * 0.22).toFixed(1) + 'px';
+          heroText.style.opacity = Math.max(0, 1 - sy / (heroH * 0.75)).toFixed(3);
+        }
+      }
+      parallax.forEach(function (p) {
+        var r = p[0].getBoundingClientRect();
+        if (r.bottom < -100 || r.top > vh + 100) return;
+        var off = (r.top + r.height / 2 - vh / 2) * p[1];
+        p[0].style.translate = '0 ' + off.toFixed(1) + 'px';
+      });
+    }
+    if (rail) rail.update(vh);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+}
+
+/* "MEET" letters animate in one by one */
+function splitHeroLetters() {
+  var line = document.querySelector('.rw-title-line');
+  if (!line) return;
+  var txt = line.textContent;
+  line.textContent = '';
+  line.setAttribute('aria-label', txt);
+  txt.split('').forEach(function (ch, i) {
+    var s = document.createElement('span');
+    s.className = 'rw-letter';
+    s.style.setProperty('--i', i);
+    s.setAttribute('aria-hidden', 'true');
+    s.textContent = ch;
+    line.appendChild(s);
+  });
+}
+
+/* Spec cards: power meters + number count-up when each card is revealed */
+function setupSpecMeters() {
+  var LEVELS = [72, 58, 64, 96, 82, 88, 70, 92, 66, 78]; /* meter fill per card, in HTML order */
+  document.querySelectorAll('.rw-spec-card').forEach(function (card, i) {
+    var meter = document.createElement('div');
+    meter.className = 'rw-spec-meter';
+    meter.innerHTML = '<i style="--w:' + (LEVELS[i] || 70) + '%"></i>';
+    card.appendChild(meter);
+
+    var val  = card.querySelector('.rw-spec-value');
+    var node = val && val.firstChild;
+    var raw  = node && node.nodeType === 3 ? node.nodeValue.trim() : '';
+    var countable = /^\d+$/.test(raw) && raw !== '6061';
+
+    function go() {
+      card.classList.add('rw-powered');
+      if (!countable || RW_REDUCED) return;
+      var target = parseInt(raw, 10), t0 = performance.now(), dur = 1300;
+      (function f(now) {
+        var p = Math.min(1, (now - t0) / dur);
+        node.nodeValue = Math.round(target * (1 - Math.pow(1 - p, 3))) + ' ';
+        if (p < 1) requestAnimationFrame(f); else node.nodeValue = raw + ' ';
+      })(t0);
+    }
+    if (RW_REDUCED) { go(); return; }
+    if (countable) node.nodeValue = '0 ';
+    card.addEventListener('rw:revealed', go, { once: true });
+  });
+}
+
+/* Journey: glowing line that draws itself; each event lights up when reached */
+function setupJourneyRail() {
+  var wrap = document.querySelector('#journey .container');
+  var blocks = wrap ? wrap.querySelectorAll('.rw-je-block') : [];
+  if (!blocks.length) return null;
+
+  wrap.classList.add('rw-has-rail');
+  var rail = document.createElement('div');
+  rail.className = 'rw-rail';
+  rail.setAttribute('aria-hidden', 'true');
+  rail.innerHTML = '<div class="rw-rail-fill"><span class="rw-rail-head"></span></div>';
+  wrap.appendChild(rail);
+  var fill = rail.querySelector('.rw-rail-fill');
+
+  var nodes = Array.prototype.map.call(blocks, function () {
+    var n = document.createElement('span');
+    n.className = 'rw-rail-node';
+    rail.appendChild(n);
+    return n;
+  });
+
+  function place() {
+    var first = blocks[0].offsetTop;
+    var last  = blocks[blocks.length - 1];
+    rail.style.top    = first + 'px';
+    rail.style.height = (last.offsetTop + last.offsetHeight - first) + 'px';
+    blocks.forEach(function (b, i) { nodes[i].style.top = (b.offsetTop - first + 34) + 'px'; });
+  }
+  place();
+  window.addEventListener('resize', place);
+  window.addEventListener('load', place);
+
+  return {
+    update: function (vh) {
+      var r = rail.getBoundingClientRect();
+      var p = Math.max(0, Math.min(1, (vh * 0.65 - r.top) / r.height));
+      fill.style.height = (p * 100).toFixed(2) + '%';
+      blocks.forEach(function (b, i) {
+        var lit = b.getBoundingClientRect().top < vh * 0.65;
+        b.classList.toggle('rw-lit', lit);
+        nodes[i].classList.toggle('rw-lit', lit);
+      });
+    }
+  };
+}
+
+/* Section titles: laser wipe + text unscramble */
+function setupTitleWipes() {
+  if (RW_REDUCED) return;
+  var titles = document.querySelectorAll('.rw-section-title');
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) {
+      if (!e.isIntersecting) return;
+      var t = e.target._rwTitle; /* observe the header: clip-path hides the title from IO */
+      t.classList.add('rw-wipe-go');
+      rwScramble(t, 750, 120);
+      io.unobserve(e.target);
+    });
+  }, { threshold: 0.5 });
+  titles.forEach(function (t) {
+    var host = t.parentElement;
+    host._rwTitle = t;
+    t.classList.add('rw-wipe-ready');
+    io.observe(host);
+  });
+}
+
+/* Quick scan-line flicker when a section comes into view */
+function setupSectionScan() {
+  if (RW_REDUCED) return;
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) {
+      if (!e.isIntersecting) return;
+      e.target.querySelector('.rw-scanfx').classList.add('run');
+      io.unobserve(e.target);
+    });
+  }, { threshold: 0.15 });
+  document.querySelectorAll('.rw-section').forEach(function (s) {
+    var fx = document.createElement('div');
+    fx.className = 'rw-scanfx';
+    fx.setAttribute('aria-hidden', 'true');
+    s.appendChild(fx);
+    io.observe(s);
+  });
+}
+
+/* Gallery items reveal through a diagonal mask (observes the grid — clip-path hides items from IO) */
+function setupGalleryReveal() {
+  if (RW_REDUCED) return;
+  var grid = document.getElementById('galleryGrid');
+  if (!grid) return;
+  var items = grid.querySelectorAll('.rw-gallery-item');
+  items.forEach(function (it) { it.classList.add('rw-masked'); });
+  var io = new IntersectionObserver(function (entries) {
+    if (!entries[0].isIntersecting) return;
+    items.forEach(function (it, i) {
+      it.style.transitionDelay = (Math.min(i, 8) * 90) + 'ms';
+      it.classList.add('rw-unmasked');
+      setTimeout(function () { it.style.transitionDelay = ''; it.classList.add('rw-done'); }, 1200 + Math.min(i, 8) * 90);
+    });
+    io.disconnect();
+  }, { threshold: 0.05 });
+  io.observe(grid);
+}
+
+/* Subtle 3D tilt on gallery and photo cards */
+function setupTilt() {
+  document.querySelectorAll('.rw-gallery-item, .rw-je-photo-card, .rw-sub-img-card').forEach(function (el) {
+    el.addEventListener('mousemove', function (e) {
+      var r = el.getBoundingClientRect();
+      var x = (e.clientX - r.left) / r.width - 0.5;
+      var y = (e.clientY - r.top) / r.height - 0.5;
+      el.style.setProperty('--ry', (x * 10).toFixed(2) + 'deg');
+      el.style.setProperty('--rx', (y * -10).toFixed(2) + 'deg');
+      el.classList.add('rw-tilting');
+    });
+    el.addEventListener('mouseleave', function () {
+      el.style.setProperty('--ry', '0deg');
+      el.style.setProperty('--rx', '0deg');
+      el.classList.remove('rw-tilting');
+    });
+  });
+}
+
+/* Buttons pull slightly toward the cursor */
+function setupMagnetic() {
+  document.querySelectorAll('.rw-btn, .rw-reticle').forEach(function (btn) {
+    btn.addEventListener('mousemove', function (e) {
+      var r = btn.getBoundingClientRect();
+      var dx = e.clientX - (r.left + r.width / 2);
+      var dy = e.clientY - (r.top + r.height / 2);
+      btn.style.translate = (dx * 0.25).toFixed(1) + 'px ' + (dy * 0.35).toFixed(1) + 'px';
+    });
+    btn.addEventListener('mouseleave', function () { btn.style.translate = ''; });
+  });
+}
+
+/* Crosshair cursor over images and the reticle */
+function addCursorTargets() {
+  document.querySelectorAll('.rw-sub-img-card, .rw-showcase-wrap, .rw-je-photo-card, .rw-gallery-item, .rw-reticle, .rw-splash-skip').forEach(function (el) {
+    el.addEventListener('mouseenter', function () { document.body.classList.add('cursor-hover', 'cursor-target'); });
+    el.addEventListener('mouseleave', function () { document.body.classList.remove('cursor-hover', 'cursor-target'); });
+  });
+  document.querySelectorAll('.rw-btn, button').forEach(function (el) {
+    el.addEventListener('mouseenter', function () { document.body.classList.add('cursor-target'); });
+    el.addEventListener('mouseleave', function () { document.body.classList.remove('cursor-target'); });
+  });
+}
+
+
+/* ===============================
+   17. 3D MODEL VIEWER
+   Interactive Three.js viewer for the combat robot model.
+   Supports rotation, zoom, pan, and preset camera views.
+   Falls back gracefully if model file is unavailable.
+   =============================== */
+function initialize3DViewer() {
+  // Check if Three.js is loaded
+  if (typeof THREE === 'undefined') {
+    console.warn('Three.js not loaded - 3D viewer disabled');
+    return;
+  }
+
+  const container = document.getElementById('rw-3d-canvas-container');
+  const canvas = document.getElementById('rw-3d-canvas');
+  const loading = document.getElementById('rw-3d-loading');
+  const fallback = document.getElementById('rw-3d-fallback');
+  const presetBtns = document.querySelectorAll('.rw-3d-preset-btn');
+
+  if (!container || !canvas) return;
+
+  let scene, camera, renderer, controls, model;
+  let animationId;
+
+  // Scene setup
+  function initScene() {
+    // Create scene
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0a0f1e);
+    scene.fog = new THREE.Fog(0x0a0f1e, 10, 50);
+
+    // Create camera
+    camera = new THREE.PerspectiveCamera(
+      45,
+      container.clientWidth / container.clientHeight,
+      0.1,
+      1000
+    );
+    camera.position.set(5, 3, 5);
+
+    // Create renderer
+    renderer = new THREE.WebGLRenderer({
+      canvas: canvas,
+      antialias: true,
+      alpha: true
+    });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    // Add orbit controls
+    if (typeof THREE.OrbitControls !== 'undefined') {
+      controls = new THREE.OrbitControls(camera, canvas);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.05;
+      controls.minDistance = 2;
+      controls.maxDistance = 15;
+      controls.maxPolarAngle = Math.PI / 1.8;
+      controls.target.set(0, 0.5, 0);
+    }
+
+    // Add lights
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+    scene.add(ambientLight);
+
+    const mainLight = new THREE.DirectionalLight(0x00bfff, 1.2);
+    mainLight.position.set(5, 8, 3);
+    mainLight.castShadow = true;
+    mainLight.shadow.mapSize.width = 2048;
+    mainLight.shadow.mapSize.height = 2048;
+    scene.add(mainLight);
+
+    const fillLight = new THREE.DirectionalLight(0x7ec8ff, 0.6);
+    fillLight.position.set(-5, 3, -3);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0x1e90ff, 0.8);
+    rimLight.position.set(0, 2, -5);
+    scene.add(rimLight);
+
+    // Add ground plane
+    const groundGeometry = new THREE.CircleGeometry(20, 64);
+    const groundMaterial = new THREE.MeshStandardMaterial({
+      color: 0x1a2332,
+      roughness: 0.8,
+      metalness: 0.2
+    });
+    const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.01;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // Add grid helper
+    const gridHelper = new THREE.GridHelper(20, 40, 0x2563eb, 0x1e3a5f);
+    gridHelper.material.opacity = 0.3;
+    gridHelper.material.transparent = true;
+    scene.add(gridHelper);
+
+    // Try to load model
+    loadModel();
+  }
+
+  // Load 3D model
+  function loadModel() {
+    // Path to your 3D model file (you'll need to add this)
+    const modelPath = 'Assets/models/AVOITE v9.glb'; // or .gltf
+
+    if (typeof THREE.GLTFLoader === 'undefined') {
+      console.warn('GLTFLoader not available');
+      showFallback();
+      return;
+    }
+
+    const loader = new THREE.GLTFLoader();
+
+    loader.load(
+      modelPath,
+      function (gltf) {
+        model = gltf.scene;
+
+        // Scale and position model
+        const box = new THREE.Box3().setFromObject(model);
+        const center = box.getCenter(new THREE.Vector3());
+        const size = box.getSize(new THREE.Vector3());
+
+        const maxDim = Math.max(size.x, size.y, size.z);
+        const scale = 2 / maxDim;
+        model.scale.multiplyScalar(scale);
+
+        model.position.x = -center.x * scale;
+        model.position.y = -box.min.y * scale;
+        model.position.z = -center.z * scale;
+
+        // Enable shadows
+        model.traverse(function (child) {
+          if (child.isMesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+            
+            // Enhance materials
+            if (child.material) {
+              child.material.metalness = 0.8;
+              child.material.roughness = 0.3;
+            }
+          }
+        });
+
+        scene.add(model);
+        hideLoading();
+        startAnimation();
+      },
+      function (xhr) {
+        // Loading progress
+        const percent = (xhr.loaded / xhr.total) * 100;
+        console.log(percent + '% loaded');
+      },
+      function (error) {
+        console.error('Error loading model:', error);
+        showFallback();
+      }
+    );
+  }
+
+  // Create a simple placeholder cube if model not available
+  function createPlaceholder() {
+    const geometry = new THREE.BoxGeometry(2, 1, 1.5);
+    const material = new THREE.MeshStandardMaterial({
+      color: 0x2563eb,
+      metalness: 0.7,
+      roughness: 0.3,
+      emissive: 0x00bfff,
+      emissiveIntensity: 0.2
+    });
+    model = new THREE.Mesh(geometry, material);
+    model.castShadow = true;
+    model.receiveShadow = true;
+    model.position.y = 0.5;
+    scene.add(model);
+    
+    hideLoading();
+    startAnimation();
+  }
+
+  // Animation loop
+  function animate() {
+    animationId = requestAnimationFrame(animate);
+
+    if (controls) {
+      controls.update();
+    }
+
+    // Gentle auto-rotation when idle
+    if (model && controls && !controls.autoRotate) {
+      const time = Date.now() * 0.0001;
+      model.rotation.y = Math.sin(time) * 0.1;
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  function startAnimation() {
+    animate();
+  }
+
+  function stopAnimation() {
+    if (animationId) {
+      cancelAnimationFrame(animationId);
+    }
+  }
+
+  // Helper functions
+  function hideLoading() {
+    if (loading) {
+      loading.classList.add('hidden');
+      setTimeout(() => {
+        loading.style.display = 'none';
+      }, 500);
+    }
+  }
+
+  function showFallback() {
+    hideLoading();
+    if (fallback) {
+      fallback.style.display = 'flex';
+    }
+    // Create placeholder instead of showing error
+    createPlaceholder();
+  }
+
+  // Camera preset views
+  function setCameraView(view) {
+    if (!camera || !controls) return;
+
+    const distance = 5;
+    let position, target;
+
+    switch (view) {
+      case 'top':
+        position = { x: 0, y: 8, z: 0.1 };
+        target = { x: 0, y: 0, z: 0 };
+        break;
+      case 'front':
+        position = { x: 0, y: 2, z: distance };
+        target = { x: 0, y: 0.5, z: 0 };
+        break;
+      case 'side':
+        position = { x: distance, y: 2, z: 0 };
+        target = { x: 0, y: 0.5, z: 0 };
+        break;
+      default: // 'default'
+        position = { x: 5, y: 3, z: 5 };
+        target = { x: 0, y: 0.5, z: 0 };
+    }
+
+    // Smooth camera transition
+    const duration = 1000;
+    const startPos = camera.position.clone();
+    const startTarget = controls.target.clone();
+    const startTime = Date.now();
+
+    function animateCamera() {
+      const elapsed = Date.now() - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3); // ease-out cubic
+
+      camera.position.lerpVectors(startPos, new THREE.Vector3(position.x, position.y, position.z), eased);
+      controls.target.lerpVectors(startTarget, new THREE.Vector3(target.x, target.y, target.z), eased);
+      controls.update();
+
+      if (progress < 1) {
+        requestAnimationFrame(animateCamera);
+      }
+    }
+
+    animateCamera();
+  }
+
+  // Event listeners
+  presetBtns.forEach(btn => {
+    btn.addEventListener('click', function () {
+      presetBtns.forEach(b => b.classList.remove('active'));
+      this.classList.add('active');
+      const view = this.getAttribute('data-view');
+      setCameraView(view);
+    });
+
+    // Spotlight effect
+    btn.addEventListener('mousemove', function (e) {
+      const rect = this.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / rect.width) * 100;
+      const y = ((e.clientY - rect.top) / rect.height) * 100;
+      this.style.setProperty('--mouse-x', x + '%');
+      this.style.setProperty('--mouse-y', y + '%');
+    });
+  });
+
+  // Handle window resize
+  function onWindowResize() {
+    if (!camera || !renderer) return;
+
+    camera.aspect = container.clientWidth / container.clientHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(container.clientWidth, container.clientHeight);
+  }
+
+  window.addEventListener('resize', onWindowResize);
+
+  // Cleanup on page unload
+  window.addEventListener('beforeunload', function () {
+    stopAnimation();
+    if (renderer) {
+      renderer.dispose();
+    }
+    if (scene) {
+      scene.traverse(object => {
+        if (object.geometry) object.geometry.dispose();
+        if (object.material) {
+          if (Array.isArray(object.material)) {
+            object.material.forEach(material => material.dispose());
+          } else {
+            object.material.dispose();
+          }
+        }
+      });
+    }
+  });
+
+  // Initialize the scene
+  initScene();
+}
+
+// Add to boot sequence
+document.addEventListener('DOMContentLoaded', function () {
+  initializeSplash();
+  initializeNavigation();
+  initializeFireCanvas();
+  onBoot(initializeCounters);
+  initializeScrollAnimations();
+  initializeSpotlight();
+  initializeGallery();
+  initializeLightbox();
+  initializeAccordion();
+  initializeCursor();
+  initializeBackToTop();
+  initializeTypewriter();
+  initializeShowcase();
+  initializeFX();
+  
+  // Initialize 3D viewer after page loads
+  setTimeout(initialize3DViewer, 500);
+});
