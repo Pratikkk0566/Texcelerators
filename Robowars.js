@@ -748,7 +748,7 @@ function initializeSplash() {
   try { sessionStorage.setItem('rw-splash-seen', '1'); } catch (e) {}
 
   /* Config — edit timings / boot text here */
-  var DURATION = seen ? 1200 : 4200; /* ms until the doors open */
+  var DURATION = seen ? 1500 : 5500; /* ms until the doors open */
   var LOG_LINES = seen
     ? ['RAUDRA ONLINE']
     : ['INITIALISING RAUDRA…', 'CHASSIS 6061-AL ........ OK', 'DRIVE 24V · 950 RPM .... OK',
@@ -768,7 +768,7 @@ function initializeSplash() {
   var logIdx = 0;
 
   /* Title scramble */
-  if (titleEl) rwScramble(titleEl, seen ? 400 : 1300, seen ? 0 : 300);
+  if (titleEl) rwScramble(titleEl, seen ? 600 : 2000, seen ? 0 : 400);
 
   /* Boot log + percentage */
   function tick(now) {
@@ -1352,7 +1352,7 @@ function initialize3DViewer() {
   // Load 3D model
   function loadModel() {
     // Path to your 3D model file (you'll need to add this)
-    const modelPath = 'Assets/models/AVOITE v9.glb'; // or .gltf
+    const modelPath = 'Assets/models/OverClock v1.glb'; // or .gltf
 
     if (typeof THREE.GLTFLoader === 'undefined') {
       console.warn('GLTFLoader not available');
